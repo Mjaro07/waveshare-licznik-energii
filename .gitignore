@@ -1,0 +1,14 @@
+# Środowisko i wyniki kompilacji
+.venv/
+.pio/
+__pycache__/
+*.pyc
+
+# Generowane z web/index.html przez scripts/embed_web.py
+src/index_html_gz.h
+
+# Kopia fabrycznego firmware (16 MB, oprogramowanie producenta), tylko lokalnie
+backup/
+
+.DS_Store
+.vscode/

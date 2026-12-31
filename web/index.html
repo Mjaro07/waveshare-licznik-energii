@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Licznik energii</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--page:#f5f5f4;--surface:#fff;--text:#191919;--muted:#666;--line:#e2e2e0;--accent:#2370cd;--on-accent:#fff;--series:#257de0;--good:#0aac23;--bad:#dc3c3d;--idle:#8a8a8a;--sel:#eaf2fd}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101010;--surface:#191919;--text:#efefef;--muted:#9c9c9c;--line:#333;--accent:#6aabf1;--on-accent:#101010;--series:#338ced;--sel:#17283c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--page);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:0 16px}
+header{background:var(--surface);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding-top:12px}
+h1{font-size:18px;margin:0}
+#net{margin-left:auto;color:var(--muted);font-size:14px}
+nav{flex-basis:100%;display:flex;gap:20px}
+nav a{padding:10px 0;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;font-weight:600}
+nav a[aria-current]{color:var(--text);border-color:var(--accent)}
+main.wrap{padding-top:20px;padding-bottom:96px}
+h2{font-size:18px;margin:0}
+section{margin-bottom:28px}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-bottom:10px}
+.sub{color:var(--muted);font-size:14px}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.status i{font-style:normal;font-weight:700;color:var(--idle)}
+.status.ok i{color:var(--good)}.status.error i{color:var(--bad)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:10px}
+.tile{font:inherit;color:inherit;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;min-width:0;display:grid;grid-template-columns:auto 1fr;align-content:start;align-items:baseline}
+.tile[aria-pressed=true]{border-color:var(--accent);background:var(--sel)}
+.tile span,.tile em{grid-column:1/-1}
+.tile span{font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.tile b{font-size:23px;font-weight:600;white-space:nowrap}
+.tile small{font-size:14px;color:var(--muted);margin-left:4px}
+.tile em{font-style:normal;font-size:13px;color:var(--muted)}
+.stale .tile b{color:var(--muted)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+.empty{padding:32px 16px;text-align:center}
+.empty p{max-width:46ch;margin:0 auto 16px}
+button.b,a.b{font:inherit;font-weight:600;display:inline-block;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--text);cursor:pointer;text-decoration:none}
+.b.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.b.sm{padding:5px 10px;font-size:14px}
+.b:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#plot{position:relative;margin-top:8px}
+#plot svg{display:block;width:100%;height:260px;touch-action:pan-y}
+#plot text{fill:var(--muted);font-size:12px}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 9px;font-size:13px;white-space:nowrap}
+#tip b{display:block;font-size:15px}
+#noplot{padding:60px 0;text-align:center;color:var(--muted)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px;white-space:nowrap}
+td{padding:3px 6px}
+label{font-size:14px;color:var(--muted);display:block}
+input,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid #8a8a8a;border-radius:6px;padding:7px 9px;display:block;width:100%;min-width:0;margin-top:3px}
+input[type=checkbox]{width:18px;height:18px;margin:0}
+label.c{display:flex;align-items:center;gap:8px;color:var(--text)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
+.regs input,.regs select{padding:5px 6px;margin:0;font-size:14px}
+.regs{min-width:860px}
+.regs td:nth-child(5){min-width:190px}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;font-size:15px}
+.dev{margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+progress{width:180px;accent-color:var(--accent)}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line)}
+#bar .wrap{display:flex;align-items:center;gap:14px;padding-top:10px;padding-bottom:10px}
+#msg{flex:1;font-size:14px}
+#msg.error::before{content:"✕ ";color:var(--bad);font-weight:700}
+#msg.ok::before{content:"✓ ";color:var(--good);font-weight:700}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Licznik energii</h1><span id="net">Łączę…</span>
+  <nav><a href="#pomiary">Pomiary</a><a href="#konfiguracja">Konfiguracja</a></nav>
+</div></header>
+
+<main class="wrap" id="v-pomiary">
+  <div class="panel empty" id="empty" hidden>
+    <p>Nie dodano jeszcze żadnego licznika. Podłącz go do portu RS485, a w konfiguracji wybierz model.</p>
+    <a class="b pri" href="#konfiguracja">Dodaj licznik</a>
+  </div>
+  <div id="devs"></div>
+  <section class="panel" id="chart" hidden>
+    <div class="head">
+      <h2 id="ctitle"></h2>
+      <select id="range" aria-label="Zakres czasu" style="width:auto;margin:0 0 0 auto">
+        <option value="60">Ostatnia godzina</option><option value="360">6 godzin</option><option value="1440" selected>24 godziny</option>
+      </select>
+      <button class="b sm" id="csv">Pobierz CSV</button>
+    </div>
+    <div class="sub">Średnie minutowe. Historia zaczyna się od nowa po restarcie płytki.</div>
+    <div id="plot"></div>
+    <details id="tabwrap"><summary>Tabela</summary><div class="scroll" style="max-height:300px"><table id="tab"></table></div></details>
+  </section>
+</main>
+
+<main class="wrap" id="v-konfiguracja" hidden>
+  <div id="cfgload" class="sub">Wczytuję konfigurację…</div>
+  <form id="cfg" hidden autocomplete="off">
+    <section>
+      <div class="head"><h2>Liczniki</h2><button type="button" class="b sm" id="add">Dodaj licznik</button></div>
+      <div id="cdevs"></div>
+      <div class="panel"><label style="max-width:240px">Odczyt co (sekundy)<input id="interval" type="number" min="1" max="3600" required></label></div>
+    </section>
+    <section>
+      <div class="head"><h2>Porty RS485</h2></div>
+      <div id="ports"></div>
+      <div class="panel">
+        <b>Nie znasz ustawień licznika?</b>
+        <div class="sub">Płytka sprawdzi typowe prędkości i parzystości. W tym czasie odczyty na wybranym porcie są wstrzymane.</div>
+        <div class="row">
+          <label>Port<select id="sport"><option value="1">1</option><option value="2">2</option></select></label>
+          <label>Adresy od 1 do<input id="smax" type="number" min="1" max="247" value="5" style="width:100px"></label>
+          <button type="button" class="b" id="scan" style="align-self:end">Wyszukaj</button>
+          <progress id="sprog" max="100" hidden></progress>
+        </div>
+        <div id="sres" role="status"></div>
+      </div>
+    </section>
+    <section>
+      <div class="head"><h2>Wi-Fi</h2></div>
+      <div class="panel">
+        <div class="grid">
+          <label>Nazwa sieci (tylko 2,4 GHz)<input id="ssid" maxlength="32" list="nets"></label>
+          <label>Hasło<input id="pass" type="password" maxlength="63" autocomplete="new-password"></label>
+          <label>Nazwa płytki w sieci<input id="host" maxlength="32" required pattern="[A-Za-z0-9\-]+"></label>
+        </div>
+        <datalist id="nets"></datalist>
+        <div class="row"><button type="button" class="b sm" id="wscan">Pokaż dostępne sieci</button><span id="wres" class="row" style="margin:0"></span></div>
+      </div>
+    </section>
+    <section>
+      <div class="head"><h2>Home Assistant (MQTT)</h2><span class="status" id="mqst"><i></i><span></span></span></div>
+      <div class="panel">
+        <label class="c"><input type="checkbox" id="mqon">Wysyłaj pomiary do Home Assistanta</label>
+        <div class="grid" style="margin-top:12px">
+          <label>Adres brokera<input id="mqhost" maxlength="64"></label>
+          <label>Port<input id="mqport" type="number" min="1" max="65535" required></label>
+          <label>Użytkownik<input id="mquser" maxlength="64" autocomplete="off"></label>
+          <label>Hasło<input id="mqpass" type="password" maxlength="128" autocomplete="new-password"></label>
+        </div>
+        <details><summary>Zaawansowane</summary><label style="max-width:240px;margin-top:8px">Prefiks wykrywania<input id="mqprefix" maxlength="32" required pattern="[^#+\s]+"></label></details>
+        <p class="sub" style="margin-bottom:0">Home Assistant potrzebuje brokera, np. dodatku Mosquitto broker. Liczniki pojawią się same w integracji MQTT.</p>
+      </div>
+    </section>
+    <section>
+      <div class="head"><h2>Aktualizacja</h2><span class="sub" id="fwver"></span></div>
+      <div class="panel">
+        <div class="row" style="margin:0"><input type="file" id="fw" accept=".bin" aria-label="Plik firmware.bin" style="width:auto;flex:1 1 220px"><button type="button" class="b" id="fwgo">Wgraj</button><progress id="fwprog" max="100" hidden></progress></div>
+        <div id="fwmsg" role="status" class="sub" style="margin-top:10px"></div>
+      </div>
+    </section>
+    <section>
+      <div class="head"><h2>Hasła</h2></div>
+      <div class="panel">
+        <div class="grid">
+          <label>Hasło do konfiguracji (użytkownik: admin)<input id="admin" type="password" maxlength="64" autocomplete="new-password"></label>
+          <label>Hasło sieci awaryjnej<input id="appass" type="password" maxlength="63" placeholder="bez zmian" autocomplete="new-password"></label>
+        </div>
+        <label class="c" id="admdelw" style="margin-top:12px"><input type="checkbox" id="admdel">Usuń hasło do konfiguracji</label>
+        <p class="sub" style="margin-bottom:0">Bez hasła konfigurację może zmienić każdy w Twojej sieci. Sieć awaryjna <span id="apname"></span> włącza się, gdy płytka nie może połączyć się z Wi-Fi.</p>
+      </div>
+    </section>
+  </form>
+  <div id="bar" hidden><div class="wrap"><span id="msg" role="status"></span><button class="b pri" id="save" type="submit" form="cfg">Zapisz</button></div></div>
+</main>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const k in props){if(k in e&&k!=="list")e[k]=props[k];else e.setAttribute(k,props[k])}e.append(...kids);return e};
+const fmt=(v,d)=>v==null?"–":v.toLocaleString("pl-PL",{minimumFractionDigits:d,maximumFractionDigits:d});
+async function api(path,body){
+  const o={signal:AbortSignal.timeout(10000)};
+  if(body)Object.assign(o,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  let r;
+  try{r=await fetch(path,o)}catch(e){throw Error("Brak połączenia z płytką")}
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(j.error||"Błąd "+r.status);
+  return j;
+}
+
+/* ---- mapy rejestrów (za projektem volkszaehler/mbmd) ---- */
+const R=(name,unit,reg,dec,o)=>({name,unit,reg,dec,...o});
+const mk=(base,list)=>list.map(r=>({fc:4,type:"f32",scale:1,...base,...r}));
+const L3=(name,unit,regs,dec,o)=>regs.map((r,i)=>R(`${name} L${i+1}`,unit,r,dec,o));
+const SDM630=[
+  R("Moc łącznie","W",0x34,0),...L3("Moc","W",[0xC,0xE,0x10],0),...L3("Napięcie","V",[0,2,4],1),...L3("Prąd","A",[6,8,0xA],2),
+  R("Współczynnik mocy","",0x3E,2),R("Częstotliwość","Hz",0x46,2),R("Energia pobrana","kWh",0x48,2),R("Energia oddana","kWh",0x4A,2),R("Energia łącznie","kWh",0x156,2)];
+/* pozostałe rejestry według "SDM630Modbus Input Registers" (Eastron) */
+const SDM630_MORE=[
+  R("Moc pozorna łącznie","VA",0x38,0),...L3("Moc pozorna","VA",[0x12,0x14,0x16],0),R("Moc bierna łącznie","var",0x3C,0),...L3("Moc bierna","var",[0x18,0x1A,0x1C],0),
+  ...L3("Współczynnik mocy","",[0x1E,0x20,0x22],2),R("Kąt fazowy łącznie","°",0x42,1),...L3("Kąt fazowy","°",[0x24,0x26,0x28],1),
+  R("Napięcie fazowe średnie","V",0x2A,1),R("Napięcie L1-L2","V",0xC8,1),R("Napięcie L2-L3","V",0xCA,1),R("Napięcie L3-L1","V",0xCC,1),R("Napięcie międzyfazowe średnie","V",0xCE,1),
+  R("Prąd średni","A",0x2E,2),R("Suma prądów","A",0x30,2),R("Prąd neutralny","A",0xE0,2),
+  ...L3("Energia pobrana","kWh",[0x15A,0x15C,0x15E],2),...L3("Energia oddana","kWh",[0x160,0x162,0x164],2),...L3("Energia łącznie","kWh",[0x166,0x168,0x16A],2),
+  R("Energia bierna pobrana","kvarh",0x4C,2),R("Energia bierna oddana","kvarh",0x4E,2),R("Energia bierna łącznie","kvarh",0x158,2),
+  ...L3("Energia bierna pobrana","kvarh",[0x16C,0x16E,0x170],2),...L3("Energia bierna oddana","kvarh",[0x172,0x174,0x176],2),...L3("Energia bierna łącznie","kvarh",[0x178,0x17A,0x17C],2),
+  R("Energia pozorna","kVAh",0x50,2),R("Ładunek","Ah",0x52,1),
+  R("Moc 15-minutowa","W",0x54,0),R("Moc 15-minutowa maks.","W",0x56,0),R("Moc pozorna 15-minutowa","VA",0x64,0),R("Moc pozorna 15-minutowa maks.","VA",0x66,0),
+  R("Prąd neutralny uśredniony","A",0x68,2),R("Prąd neutralny uśredniony maks.","A",0x6A,2),...L3("Prąd uśredniony","A",[0x102,0x104,0x106],2),...L3("Prąd uśredniony maks.","A",[0x108,0x10A,0x10C],2),
+  ...L3("THD napięcia","%",[0xEA,0xEC,0xEE],1),R("THD napięcia średnie","%",0xF8,1),...L3("THD prądu","%",[0xF0,0xF2,0xF4],1),R("THD prądu średnie","%",0xFA,1),
+  R("THD napięcia L1-L2","%",0x14E,1),R("THD napięcia L2-L3","%",0x150,1),R("THD napięcia L3-L1","%",0x152,1),R("THD napięcia międzyfazowego średnie","%",0x154,1)];
+const PRESETS=[
+ {id:"sdm120",name:"Eastron SDM120 / SDM230 (1 faza)",hint:"Zwykle fabrycznie: adres 1, 2400, 8N1.",regs:mk({},[
+  R("Napięcie","V",0x0,1),R("Prąd","A",0x6,2),R("Moc czynna","W",0xC,0),R("Moc bierna","var",0x18,0),R("Współczynnik mocy","",0x1E,2),R("Częstotliwość","Hz",0x46,2),
+  R("Energia pobrana","kWh",0x48,2),R("Energia oddana","kWh",0x4A,2),R("Energia łącznie","kWh",0x156,2)])},
+ {id:"sdm630full",name:"Eastron SDM630, wszystkie parametry (85)",hint:"Fabrycznie: adres 1, 9600, 8N1.",regs:mk({},[...SDM630,...SDM630_MORE])},
+ {id:"sdm630",name:"Eastron SDM630 / SDM72, podstawowe (3 fazy)",hint:"Zwykle fabrycznie: adres 1, 9600, 8N1. Prostsze wersje SDM72 nie mają wszystkich rejestrów.",regs:mk({},SDM630)},
+ {id:"we504",name:"Orno OR-WE-504 (1 faza)",hint:"Ustawienia portu sprawdź w instrukcji albo użyj wyszukiwania.",regs:mk({fc:3,type:"u16"},[
+  R("Napięcie","V",0,1,{scale:.1}),R("Prąd","A",1,1,{scale:.1}),R("Moc czynna","W",3,0),R("Moc bierna","var",4,0),R("Współczynnik mocy","",6,2,{scale:.001}),R("Częstotliwość","Hz",2,1,{scale:.1}),
+  R("Energia łącznie","kWh",7,2,{type:"u32",scale:.001})])},
+ {id:"we514",name:"Orno OR-WE-514 / 515 (1 faza)",hint:"Zwykle fabrycznie: adres 1, 9600, 8E1.",regs:mk({fc:3,type:"u16"},[
+  R("Napięcie","V",0x131,1,{scale:.01}),R("Prąd","A",0x139,2,{type:"u32",scale:.001}),R("Moc czynna","W",0x140,0,{type:"u32"}),R("Moc bierna","var",0x148,0,{type:"u32"}),
+  R("Współczynnik mocy","",0x158,2,{scale:.001}),R("Częstotliwość","Hz",0x130,2,{scale:.01}),R("Energia łącznie","kWh",0xA000,2,{type:"u32",scale:.01})])},
+ {id:"we516",name:"Orno OR-WE-516 / 517 (3 fazy)",hint:"Zwykle fabrycznie: adres 1, 9600, 8E1.",regs:mk({fc:3},[
+  R("Moc łącznie","W",0x1C,0,{scale:1000}),...L3("Moc","W",[0x1E,0x20,0x22],0,{scale:1000}),...L3("Napięcie","V",[0xE,0x10,0x12],1),...L3("Prąd","A",[0x16,0x18,0x1A],2),
+  R("Współczynnik mocy","",0x34,2),R("Częstotliwość","Hz",0x14,2),R("Energia łącznie","kWh",0x100,2),R("Energia pobrana","kWh",0x108,2),R("Energia oddana","kWh",0x110,2)])},
+ {id:"dtsu666",name:"Chint DTSU666 (3 fazy)",hint:"Ustawienia portu sprawdź w instrukcji albo użyj wyszukiwania.",regs:mk({fc:3},[
+  R("Moc łącznie","W",0x2012,0,{scale:.1}),...L3("Moc","W",[0x2014,0x2016,0x2018],0,{scale:.1}),...L3("Napięcie","V",[0x2006,0x2008,0x200A],1,{scale:.1}),...L3("Prąd","A",[0x200C,0x200E,0x2010],2,{scale:.001}),
+  R("Współczynnik mocy","",0x202A,2,{scale:.001}),R("Częstotliwość","Hz",0x2044,2,{scale:.01}),R("Energia pobrana","kWh",0x101E,2),R("Energia oddana","kWh",0x1028,2)])},
+];
+const TYPES={u16:"16 bit bez znaku",i16:"16 bit ze znakiem",u32:"32 bit bez znaku",i32:"32 bit ze znakiem",f32:"float",u32s:"32 bit bez znaku, odwr.",i32s:"32 bit ze znakiem, odwr.",f32s:"float, odwr."};
+const regKey=rs=>JSON.stringify(rs.map(r=>[r.name,r.unit,r.fc,r.reg,r.type,+r.scale,+r.dec]));
+const presetOf=rs=>(PRESETS.find(p=>regKey(p.regs)===regKey(rs))||{id:""}).id;
+
+/* ---- zakładki ---- */
+let view="";
+function route(){
+  const v=location.hash==="#konfiguracja"?"konfiguracja":"pomiary";
+  if(v===view)return;
+  view=v;
+  for(const a of document.querySelectorAll("nav a"))a.hash==="#"+v?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current");
+  $("v-pomiary").hidden=v!=="pomiary";$("v-konfiguracja").hidden=v!=="konfiguracja";
+  if(v==="konfiguracja"&&!cfg)loadCfg();
+  if(v==="pomiary")drawChart();
+}
+
+/* ---- pomiary ---- */
+let data=null,sel={d:0,r:0},hist=null,shape="";
+const ST={ok:["✓","Działa"],error:["✕","Brak odczytu"],wait:["…","Czekam na pierwszy odczyt"],off:["–","Wyłączony"]};
+const age=ms=>ms<1500?"przed chwilą":ms<120000?Math.round(ms/1000)+" s temu":ms<7200000?Math.round(ms/60000)+" min temu":Math.round(ms/3600000)+" godz. temu";
+async function poll(){
+  try{
+    data=await api("/api/data");
+    const n=data.net;
+    $("net").textContent=n.online?`${n.ssid} (${n.rssi} dBm), ${n.ip}`:`Sieć konfiguracyjna ${n.apName}, ${n.ip}`;
+    $("apname").textContent=n.apName;$("fwver").textContent="Wersja "+data.fw;
+    renderMqtt();renderData();
+  }catch(e){$("net").textContent=e.message;$("devs").classList.add("stale")}
+  setTimeout(poll,document.hidden?10000:2000);
+}
+function renderMqtt(){
+  const m=data.mqtt,s=$("mqst");
+  const [cls,icon,text]=!m.enabled?["","–","Wyłączone"]:m.connected?["ok","✓","Połączono"]:m.error?["error","✕",m.error]:["","…","Łączę"];
+  s.className="status "+cls;s.children[0].textContent=icon;s.children[1].textContent=text;
+}
+const MAIN=15; // tyle pierwszych pomiarów widać od razu, reszta jest zwinięta
+function tiles(d,i){
+  const t=d.values.map((v,k)=>el("button",{className:"tile",type:"button",onclick:()=>{sel={d:i,r:k};renderData();loadHist()}},
+    el("span",{textContent:v.name}),el("b"),el("small",{textContent:v.unit}),el("em")));
+  const cut=t.length>MAIN+3?MAIN:t.length,out=[el("div",{className:"tiles"},...t.slice(0,cut))];
+  if(cut<t.length)out.push(el("details",{},el("summary",{textContent:`Pozostałe pomiary (${t.length-cut})`}),el("div",{className:"tiles",style:"margin-top:10px"},...t.slice(cut))));
+  return out;
+}
+function renderData(){
+  const ds=data.devices;
+  $("devs").classList.remove("stale");
+  $("empty").hidden=ds.length>0;$("chart").hidden=!ds.length;
+  const s=JSON.stringify(ds.map(d=>[d.name,d.port,d.addr,d.values.map(v=>[v.name,v.unit])]));
+  if(s!==shape){ // przebuduj tylko, gdy zmienił się układ, żeby nie gubić fokusu
+    shape=s;
+    if(!ds[sel.d]?.values[sel.r]||!hist)sel={d:0,r:Math.max(0,ds[0]?.values.findIndex(v=>v.unit==="W")??0)}; // domyślnie moc
+    $("devs").replaceChildren(...ds.map((d,i)=>el("section",{},
+      el("div",{className:"head"},el("h2",{textContent:d.name}),el("span",{className:"status"},el("i"),el("span")),el("span",{className:"sub"})),
+      ...tiles(d,i))));
+    loadHist();
+  }
+  ds.forEach((d,i)=>{
+    const sec=$("devs").children[i],st=sec.querySelector(".status");
+    st.className="status "+d.state;
+    st.children[0].textContent=ST[d.state][0];st.children[1].textContent=d.error||ST[d.state][1];
+    sec.querySelector(".sub").textContent=`Port ${d.port}, adres ${d.addr}`+(d.ageMs!=null?`, odczyt ${age(d.ageMs)}`:"");
+    sec.classList.toggle("stale",d.state!=="ok");
+    sec.querySelectorAll(".tile").forEach((t,k)=>{
+      const v=d.values[k];
+      t.children[1].textContent=fmt(v.value,v.dec);t.children[3].textContent=v.error||"";
+      t.setAttribute("aria-pressed",sel.d===i&&sel.r===k);
+    });
+  });
+}
+async function loadHist(){
+  if(!data?.devices.length)return;
+  const want=sel;
+  try{const h=await api(`/api/history?d=${sel.d}&r=${sel.r}`);if(want===sel){hist=h;hist.at=Date.now();drawChart()}}catch(e){}
+}
+setInterval(()=>{if(view==="pomiary"&&!document.hidden)loadHist()},30000);
+const hm=t=>new Date(t).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"});
+function series(){
+  const n=hist.values.length,step=hist.stepS*1000,end=hist.at-hist.ageMs,max=+$("range").value;
+  return hist.values.map((v,i)=>({t:end-(n-1-i)*step,v})).slice(-max);
+}
+function niceTicks(lo,hi){
+  const raw=(hi-lo)/4,p=10**Math.floor(Math.log10(raw)),s=[1,2,5,10].find(m=>m*p>=raw)*p,out=[];
+  for(let k=Math.floor(lo/s);k*s<hi+s*.999;k++)out.push(k*s);
+  return {ticks:out,dec:Math.max(0,-Math.floor(Math.log10(s)+1e-9))};
+}
+function drawChart(){
+  const m=data?.devices[sel.d]?.values[sel.r];
+  if(!m||!hist||view!=="pomiary")return;
+  $("ctitle").textContent=m.name+(m.unit?`, ${m.unit}`:"");
+  const pts=series(),ok=pts.filter(p=>p.v!=null),box=$("plot");
+  $("csv").disabled=!ok.length;$("tabwrap").hidden=!ok.length;
+  if(ok.length<2){box.replaceChildren(el("div",{id:"noplot",textContent:"Wykres pojawi się po kilku minutach odczytów."}));if($("tabwrap").open)table(pts,m);return}
+  const W=box.clientWidth,H=260,T=10,B=26;
+  let lo=ok.reduce((a,p)=>Math.min(a,p.v),1/0),hi=ok.reduce((a,p)=>Math.max(a,p.v),-1/0);
+  if(hi-lo<10**-m.dec*4){const c=(hi+lo)/2,h=10**-m.dec*2;lo=c-h;hi=c+h}
+  const {ticks,dec}=niceTicks(lo,hi);lo=ticks[0];hi=ticks[ticks.length-1];
+  const lab=ticks.map(t=>fmt(t,dec)),LFT=Math.max(...lab.map(s=>s.length))*7+12,RGT=12;
+  const t0=pts[0].t,t1=pts[pts.length-1].t,X=t=>LFT+(t-t0)/(t1-t0)*(W-LFT-RGT),Y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+  const NS="http://www.w3.org/2000/svg",sv=(tag,a,txt)=>{const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;return e};
+  const svg=sv("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":`Wykres: ${m.name}. Wartości w tabeli poniżej.`});
+  ticks.forEach((t,i)=>{svg.append(sv("line",{x1:LFT,x2:W-RGT,y1:Y(t),y2:Y(t),stroke:"var(--line)"}),sv("text",{x:LFT-8,y:Y(t)+4,"text-anchor":"end"},lab[i]))});
+  const steps=[1,2,5,10,15,30,60,120,180,240,360].map(x=>x*60000),st=steps.find(s=>(t1-t0)/s<=Math.max(2,W/110))||steps[10],off=new Date(t1).getTimezoneOffset()*60000;
+  for(let t=Math.ceil((t0-off)/st)*st+off;t<=t1;t+=st)if(X(t)>LFT+14&&X(t)<W-RGT-14)svg.append(sv("text",{x:X(t),y:H-6,"text-anchor":"middle"},hm(t)));
+  let path="",pen=false;
+  pts.forEach((p,i)=>{
+    if(p.v==null){pen=false;return}
+    path+=(pen?"L":"M")+X(p.t).toFixed(1)+" "+Y(p.v).toFixed(1);
+    if(!pen&&(i+1>=pts.length||pts[i+1].v==null))path+="h.1"; // pojedynczy punkt między przerwami
+    pen=true;
+  });
+  svg.append(sv("path",{d:path,fill:"none",stroke:"var(--series)","stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
+  const cross=sv("line",{y1:T,y2:H-B,stroke:"var(--muted)",visibility:"hidden"}),dot=sv("circle",{r:4.5,fill:"var(--series)",stroke:"var(--surface)","stroke-width":2,visibility:"hidden"});
+  svg.append(cross,dot);
+  const tip=el("div",{id:"tip",hidden:true});
+  svg.onpointermove=e=>{
+    const x=e.clientX-svg.getBoundingClientRect().left;
+    const p=ok.reduce((a,b)=>Math.abs(X(b.t)-x)<Math.abs(X(a.t)-x)?b:a),px=X(p.t);
+    cross.setAttribute("x1",px);cross.setAttribute("x2",px);dot.setAttribute("cx",px);dot.setAttribute("cy",Y(p.v));
+    cross.setAttribute("visibility","visible");dot.setAttribute("visibility","visible");
+    tip.replaceChildren(el("b",{textContent:`${fmt(p.v,m.dec)} ${m.unit}`}),hm(p.t));tip.hidden=false;
+    tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,px+(px>W/2?-tip.offsetWidth-12:12)))+"px";
+  };
+  svg.onpointerleave=()=>{tip.hidden=true;cross.setAttribute("visibility","hidden");dot.setAttribute("visibility","hidden")};
+  box.replaceChildren(svg,tip);
+  if($("tabwrap").open)table(pts,m);
+}
+function table(pts,m){
+  $("tab").replaceChildren(el("tr",{},el("th",{textContent:"Godzina"}),el("th",{textContent:m.name+(m.unit?`, ${m.unit}`:"")})),
+    ...pts.slice().reverse().map(p=>el("tr",{},el("td",{textContent:hm(p.t)}),el("td",{textContent:fmt(p.v,m.dec)}))));
+}
+$("tabwrap").ontoggle=drawChart;$("range").onchange=drawChart;
+addEventListener("resize",drawChart);
+$("csv").onclick=()=>{
+  const m=data.devices[sel.d].values[sel.r],z=x=>String(x).padStart(2,"0");
+  const q=s=>/^[=+\-@]/.test(s)?"'"+s:s;
+  const rows=series().map(p=>{const d=new Date(p.t);return `${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())};${p.v==null?"":String(p.v).replace(".",",")}`});
+  const head=`"czas";"${q(`${data.devices[sel.d].name} ${m.name} ${m.unit}`.trim()).replace(/"/g,'""')}"`;
+  const a=el("a",{href:URL.createObjectURL(new Blob(["\ufeff"+[head,...rows].join("\r\n")],{type:"text/csv"})),download:"pomiary.csv"});
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+
+/* ---- konfiguracja ---- */
+let cfg=null,dirty=false;
+const msg=(t,c="")=>{$("msg").textContent=t;$("msg").className=c};
+const touch=()=>{dirty=true;msg("Masz niezapisane zmiany")};
+const opts=(pairs,val)=>pairs.map(([v,t])=>el("option",{value:v,textContent:t,selected:String(v)===String(val)}));
+const field=(label,input)=>el("label",{},label,input);
+const bind=(o,k,input,num)=>{input.addEventListener("input",()=>{o[k]=num?Number(String(input.value).replace(",",".")):input.value;touch()});return input};
+async function loadCfg(){
+  try{cfg=await api("/api/config")}catch(e){$("cfgload").textContent=e.message+". ";$("cfgload").append(el("button",{className:"b sm",textContent:"Spróbuj ponownie",onclick:loadCfg}));return}
+  $("cfgload").hidden=true;$("cfg").hidden=$("bar").hidden=false;
+  dirty=false;msg("");fillCfg();
+}
+function fillCfg(){
+  $("interval").value=cfg.intervalS;$("ssid").value=cfg.ssid;$("host").value=cfg.host;
+  const m=cfg.mqtt;$("mqon").checked=m.enabled;$("mqhost").value=m.host;$("mqport").value=m.port;$("mquser").value=m.user;$("mqprefix").value=m.prefix;
+  $("mqpass").placeholder=m.passSet?"bez zmian":"";
+  for(const i of ["pass","admin","appass","mqpass"])$(i).value="";
+  $("pass").placeholder=cfg.passSet?"bez zmian":"";$("admin").placeholder=cfg.adminPassSet?"bez zmian":"nie ustawiono";
+  $("admdel").checked=false;$("admdelw").hidden=!cfg.adminPassSet;
+  $("fwgo").disabled=$("fw").disabled=!cfg.adminPassSet;
+  $("fwmsg").textContent=cfg.adminPassSet?"Wybierz plik firmware.bin. Ustawienia zostają, historia wykresu się wyzeruje.":"Aktualizacja przez sieć wymaga hasła. Ustaw niżej hasło do konfiguracji i zapisz.";
+  renderPorts();renderDevs();
+}
+function renderPorts(){
+  $("ports").replaceChildren(...cfg.ports.map((p,i)=>el("div",{className:"panel dev"},el("b",{textContent:`Port ${i+1}`}),el("div",{className:"grid",style:"margin-top:8px"},
+    field("Prędkość",bind(p,"baud",el("select",{},...opts([1200,2400,4800,9600,19200,38400,57600,115200].map(b=>[b,b]),p.baud)),true)),
+    field("Parzystość",bind(p,"parity",el("select",{},...opts([["N","brak (N)"],["E","parzysta (E)"],["O","nieparzysta (O)"]],p.parity)))),
+    field("Bity stopu",bind(p,"stop",el("select",{},...opts([[1,1],[2,2]],p.stop)),true)),
+    field("Limit czekania na odpowiedź (ms)",bind(p,"timeoutMs",el("input",{type:"number",min:50,max:5000,value:p.timeoutMs,required:true}),true))))));
+}
+function renderDevs(openIdx=-1){
+  $("cdevs").replaceChildren(...cfg.devices.map((d,i)=>{
+    const pre=presetOf(d.regs),model=el("select",{},...opts([["","Własna lista rejestrów"],...PRESETS.map(p=>[p.id,p.name])],pre));
+    model.onchange=()=>{const p=PRESETS.find(x=>x.id===model.value);if(p)d.regs=structuredClone(p.regs);touch();renderDevs(p?-1:i)};
+    const on=el("input",{type:"checkbox",checked:d.enabled});on.onchange=()=>{d.enabled=on.checked;touch()};
+    const del=el("button",{type:"button",className:"b sm",textContent:"Usuń licznik",onclick:()=>{cfg.devices.splice(i,1);touch();renderDevs()}});
+    return el("div",{className:"panel dev"},
+      el("div",{className:"grid"},
+        field("Nazwa",bind(d,"name",el("input",{value:d.name,maxLength:40,required:true}))),
+        field("Model",model),
+        field("Port RS485",bind(d,"port",el("select",{},...opts([[1,1],[2,2]],d.port)),true)),
+        field("Adres Modbus",bind(d,"addr",el("input",{type:"number",min:1,max:247,value:d.addr,required:true}),true))),
+      pre?el("div",{className:"sub",style:"margin-top:8px",textContent:PRESETS.find(p=>p.id===pre).hint}):"",
+      el("div",{className:"row"},el("label",{className:"c"},on,"Odczytuj"),del),
+      regTable(d,i,openIdx===i||!pre));
+  }));
+}
+function regTable(d,i,open){
+  const redo=()=>{touch();renderDevs(i)};
+  const inp=(r,k,o,num)=>bind(r,k,el("input",{value:r[k],...o}),num);
+  const rows=d.regs.map((r,k)=>{
+    const reg=el("input",{value:"0x"+r.reg.toString(16).toUpperCase().padStart(4,"0"),required:true,pattern:"0[xX][0-9a-fA-F]{1,4}|[0-9]{1,5}","aria-label":"Rejestr",title:"Dziesiętnie albo szesnastkowo (0x…)"});
+    reg.oninput=()=>{r.reg=Number(reg.value);touch()};
+    return el("tr",{},
+      el("td",{style:"width:24%"},inp(r,"name",{maxLength:40,required:true,"aria-label":"Nazwa"})),
+      el("td",{},inp(r,"unit",{maxLength:8,"aria-label":"Jednostka"})),
+      el("td",{},bind(r,"fc",el("select",{"aria-label":"Funkcja"},...opts([[3,"3"],[4,"4"]],r.fc)),true)),
+      el("td",{},reg),
+      el("td",{},bind(r,"type",el("select",{"aria-label":"Typ"},...opts(Object.entries(TYPES),r.type)))),
+      el("td",{},inp(r,"scale",{required:true,inputMode:"decimal",pattern:"-?[0-9]+([.,][0-9]+)?(e-?[0-9]+)?","aria-label":"Mnożnik"},true)),
+      el("td",{},inp(r,"dec",{type:"number",min:0,max:6,required:true,"aria-label":"Miejsca po przecinku"},true)),
+      el("td",{},el("button",{type:"button",className:"b sm",textContent:"Usuń","aria-label":`Usuń pomiar ${r.name}`,onclick:()=>{d.regs.splice(k,1);redo()}})));
+  });
+  return el("details",{open},el("summary",{textContent:`Pomiary i rejestry (${d.regs.length})`}),
+    el("div",{className:"scroll"},el("table",{className:"regs"},el("tr",{},...["Nazwa","Jednostka","Funkcja","Rejestr","Typ","Mnożnik","Miejsca",""].map(t=>el("th",{textContent:t}))),...rows)),
+    el("div",{className:"row"},el("button",{type:"button",className:"b sm",textContent:"Dodaj pomiar",onclick:()=>{d.regs.push({name:"",unit:"",fc:3,reg:0,type:"u16",scale:1,dec:1});redo()}})));
+}
+$("add").onclick=()=>{
+  const p=PRESETS[0];
+  cfg.devices.push({name:`Licznik ${cfg.devices.length+1}`,port:1,addr:1,enabled:true,regs:structuredClone(p.regs)});
+  touch();renderDevs();$("cdevs").lastChild.querySelector("input").focus();
+};
+$("cfg").addEventListener("input",e=>{if(e.target.id&&!["sport","smax","fw"].includes(e.target.id))touch()});
+$("cfg").addEventListener("invalid",e=>{const d=e.target.closest("details");if(d)d.open=true},true);
+addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
+$("cfg").onsubmit=async e=>{
+  e.preventDefault();
+  const b={...cfg,intervalS:+$("interval").value,ssid:$("ssid").value.trim(),host:$("host").value};
+  b.mqtt={enabled:$("mqon").checked,host:$("mqhost").value.trim(),port:+$("mqport").value,user:$("mquser").value.trim(),prefix:$("mqprefix").value};
+  if($("mqpass").value||!b.mqtt.user)b.mqtt.pass=$("mqpass").value;
+  delete b.passSet;delete b.adminPassSet;
+  if($("pass").value)b.pass=$("pass").value;
+  if($("appass").value)b.apPass=$("appass").value;
+  if($("admdel").checked)b.adminPass="";else if($("admin").value)b.adminPass=$("admin").value;
+  $("save").disabled=true;msg("Zapisuję…");
+  try{
+    const r=await api("/api/config",b);
+    dirty=false;
+    if(r.restart){msg(b.ssid?`Zapisano. Płytka uruchamia się ponownie i łączy z siecią ${b.ssid}. Połącz się z tą samą siecią i otwórz http://${b.host.toLowerCase()}.local`:"Zapisano. Płytka uruchamia się ponownie.","ok")}
+    else{await loadCfg();msg("Zapisano","ok")}
+  }catch(err){msg(err.message,"error")}
+  $("save").disabled=false;
+};
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+$("scan").onclick=async()=>{
+  const port=+$("sport").value,btn=$("scan");
+  btn.disabled=true;$("sres").replaceChildren();$("sprog").hidden=false;$("sprog").value=0;
+  try{
+    await api("/api/scan",{port,maxAddr:+$("smax").value});
+    let s;do{await wait(700);s=await api("/api/scan");$("sprog").value=s.progress}while(s.running);
+    $("sres").replaceChildren(...(s.found.length?s.found.map(f=>el("div",{className:"row"},`Znaleziono: adres ${f.addr}, ${f.baud}, 8${f.parity}1`,
+      el("button",{type:"button",className:"b sm",textContent:"Użyj tych ustawień",onclick:()=>{
+        Object.assign(cfg.ports[port-1],{baud:f.baud,parity:f.parity,stop:1});
+        if(cfg.devices.length===1)Object.assign(cfg.devices[0],{port,addr:f.addr});
+        renderPorts();renderDevs();touch();
+        if(cfg.devices.length!==1)msg(`Ustawiono port ${port}. Wpisz jeszcze adres ${f.addr} przy właściwym liczniku.`);
+      }})))
+      :[el("p",{textContent:"Nic nie odpowiedziało. Sprawdź zasilanie licznika, zamień miejscami przewody A i B albo zwiększ zakres adresów."})]));
+  }catch(e){$("sres").replaceChildren(el("p",{textContent:e.message}))}
+  $("sprog").hidden=true;btn.disabled=false;
+};
+$("fwgo").onclick=async()=>{
+  const f=$("fw").files[0],m=t=>$("fwmsg").textContent=t,old=data?.fw;
+  if(!f){m("Najpierw wybierz plik firmware.bin.");return}
+  $("fwgo").disabled=true;$("fwprog").hidden=false;$("fwprog").value=0;m("Wysyłam…");
+  const send=()=>new Promise(done=>{
+    const x=new XMLHttpRequest();x.open("POST","/api/ota");x.setRequestHeader("Content-Type","application/octet-stream");
+    x.upload.onprogress=e=>{$("fwprog").value=100*e.loaded/e.total};
+    x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}done(x.status===200?"":j.error||"Błąd "+x.status)};
+    x.onerror=()=>done("zerwane");x.send(f);
+  });
+  let err;for(let i=0;i<3;i++){if(i){m("Połączenie zerwane, próbuję ponownie…");await wait(5000)}err=await send();if(err!=="zerwane")break}
+  if(err==="zerwane")err="Nie udało się wysłać pliku. Płytka działa dalej na dotychczasowej wersji.";
+  $("fwprog").hidden=true;
+  if(err)m(err);
+  else{
+    m("Płytka uruchamia nową wersję…");await wait(4000);
+    let now;for(let i=0;i<60&&!now;i++){now=await api("/api/data").then(d=>d.fw,()=>null);if(!now)await wait(2000)}
+    m(!now?"Płytka jeszcze nie odpowiada. Jeśli nowa wersja nie działa, po kilku minutach wróci poprzednia.":now===old?"Działa ta sama wersja co przedtem: plik był identyczny albo aktualizacja została wycofana.":"Zaktualizowano do wersji "+now+". Odśwież stronę.");
+  }
+  $("fwgo").disabled=false;
+};
+$("wscan").onclick=async()=>{
+  $("wscan").disabled=true;$("wres").textContent="Szukam…";
+  try{
+    let r,i=0;do{r=await api("/api/wifi");if(r.scanning)await wait(1000)}while(r.scanning&&++i<15);
+    $("nets").replaceChildren(...r.networks.map(n=>el("option",{value:n.ssid})));
+    $("wres").replaceChildren(...(r.networks.length?r.networks.slice(0,12).map(n=>el("button",{type:"button",className:"b sm",textContent:n.ssid,onclick:()=>{$("ssid").value=n.ssid;touch();$("pass").focus()}})):["Nie znaleziono sieci."]));
+  }catch(e){$("wres").textContent=e.message}
+  $("wscan").disabled=false;
+};
+addEventListener("hashchange",route);route();poll();
+</script>
+</body>
+</html>
